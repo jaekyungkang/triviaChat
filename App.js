@@ -21,12 +21,25 @@ const trivia = [
   },
 ];
 
+const MATH_ROUNDS = 3;
+
+const mathProblem = () => {
+  const first = Math.floor(Math.random() * 24) + 5;
+  const second = Math.floor(Math.random() * 24) + 5;
+  return {
+    question: `${first} x ${second}`,
+    answer: String(first * second),
+  };
+};
+
 export default function App() {
   const [messages, setMessages] = useState([]);
   const [quizState, setQuizState] = useState({
-    start: false,
+    mode: "idle",
     index: 0,
     score: 0,
+    mathRound: 0,
+    currentMath: null,
   });
   // const [score, setScore] = useState(0);
 
@@ -66,8 +79,20 @@ export default function App() {
     addBotMessage(`Question ${index + 1}: ${trivia[index].question}`);
   };
 
+  const askMath = (round, problem) => {
+    addBotMessage(
+      `Random Math Question #${round + 1}: What is ${problem.question}?`,
+    );
+  };
+
   const gameReset = () => {
-    return setQuizState({ start: false, index: 0, score: 0 });
+    return setQuizState({
+      mode: "idle",
+      index: 0,
+      score: 0,
+      mathRound: 0,
+      currentMath: null,
+    });
   };
 
   const respondToUser = (userMessages) => {
@@ -85,53 +110,102 @@ export default function App() {
     }
 
     setQuizState((previous) => {
-      if (!previous.start) {
+      if (previous.mode === "idle") {
         if (message === "Yes") {
           console.log("HELPPPPPPPPP!");
           askQuestion(0);
-          return { start: true, index: 0, score: 0 };
+          return { ...previous, mode: "trivia", index: 0, score: 0 };
         } else {
           addBotMessage("Please say 'Yes'!");
           return previous;
         }
       }
 
-      const currentTrivia = trivia[previous.index];
-      const correct = message === currentTrivia.answer;
-      const currentScore = previous.score;
+      // trivia mode
+      if (previous.mode === "trivia") {
+        const currentTrivia = trivia[previous.index];
+        const correct = message === currentTrivia.answer;
+        const currentScore = previous.score;
 
-      if (correct) {
-        addBotMessage(
-          `Good. You're getting there. Your score is now ${currentScore + 1}!`,
-        );
-        // handleScore(score);
-        // console.log(score + 1);
-      } else {
-        addBotMessage(
-          `Nah bro. Get good. The right answer was ${currentTrivia.answer}.`,
-        );
-      }
+        if (correct) {
+          addBotMessage(
+            `Good. You're getting there. Your score is now ${currentScore + 1}!`,
+          );
+          // handleScore(score);
+          // console.log(score + 1);
+        } else {
+          addBotMessage(
+            `Nah bro. Get good. The right answer was ${currentTrivia.answer}.`,
+          );
+        }
+        const newScore = previous.score + (correct ? 1 : 0);
 
-      if (previous.index + 1 < trivia.length) {
-        setTimeout(() => askQuestion(previous.index + 1));
-        return {
-          start: true,
-          index: previous.index + 1,
-          score: previous.score + 1,
-        };
-      } else {
-        setTimeout(() => {
-          addBotMessage(`Start studying! Say 'Yes' to play again!`);
-        });
-        // gameReset();
-        return { start: false, index: 0, score: 0 };
-        // setScore(0);
-        // setQuizState({ start: false, index: 0 });
-        // return { start: false, index: 0 };
+        if (previous.index + 1 < trivia.length) {
+          setTimeout(() => askQuestion(previous.index + 1));
+          return { ...previous, index: previous.index + 1, score: newScore };
+        } else {
+          // random math question mode
+          setTimeout(() => {
+            addBotMessage(`Let's do some math!`);
+            const mathQuestion = mathProblem(0);
+            askMath(0, mathQuestion);
+            setQuizState((prev) => ({ ...prev, currentMath: mathQuestion }));
+          });
+          // gameReset();
+          return { ...previous, mode: "math", score: newScore, mathRound: 0 };
+          // setScore(0);
+          // setQuizState({ start: false, index: 0 });
+          // return { start: false, index: 0 };
+        }
       }
+      if (previous.mode === "math") {
+        const correctAns =
+          previous.currentMath &&
+          message.trim() === previous.currentMath.answer;
+        const newScore = previous.score + (correctAns ? 1 : 0);
+
+        if (correctAns) {
+          addBotMessage(
+            `Good. You're getting there. Your score is now ${newScore}!`,
+          );
+          // handleScore(score);
+          // console.log(score + 1);
+        } else {
+          addBotMessage(
+            `Nah bro. Get good. The right answer was ${previous.currentMath?.answer}.`,
+          );
+        }
+
+        if (previous.mathRound + 1 < MATH_ROUNDS) {
+          setTimeout(() => {
+            const nextProblem = mathProblem();
+            askMath(previous.mathRound + 1, nextProblem);
+            setQuizState((prev) => ({ ...prev, currentMath: nextProblem }));
+          });
+          return {
+            ...previous,
+            score: newScore,
+            mathRound: previous.mathRound + 1,
+            currentMath: previous.currentMath,
+          };
+        } else {
+          setTimeout(() => {
+            addBotMessage(
+              `Game over! Final score: ${newScore}. Say 'Yes' to play again!`,
+            );
+          });
+          return {
+            mode: "idle",
+            index: 0,
+            score: 0,
+            mathRound: 0,
+            currentMath: null,
+          };
+        }
+      }
+      console.log("Recent user msg:", userMessages[0].text);
+      return previous;
     });
-
-    console.log("Recent user msg:", userMessages[0].text);
   };
 
   const onSend = useCallback((messages = []) => {
